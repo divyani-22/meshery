@@ -30,6 +30,18 @@ const nilUUIDString = "00000000-0000-0000-0000-000000000000"
 // the gorm errors were discarded, reported an empty profile list rather than the
 // failure. Re-check these lists whenever the schemas model changes.
 
+func (ppp *PerformanceProfilePersister) lastRunSubquery() *gorm.DB {
+	return ppp.DB.Table("meshery_results").
+		Select("DATETIME(MAX(meshery_results.test_start_time))").
+		Where("performance_profile = performance_profiles.id")
+}
+
+func (ppp *PerformanceProfilePersister) totalResultsSubquery() *gorm.DB {
+	return ppp.DB.Table("meshery_results").
+		Select("COUNT(meshery_results.name)").
+		Where("performance_profile = performance_profiles.id")
+}
+
 // GetPerformanceProfiles returns all of the performance profiles
 func (ppp *PerformanceProfilePersister) GetPerformanceProfiles(_, search, order string, page, pageSize uint64) ([]byte, error) {
 	if ppp == nil || ppp.DB == nil {
@@ -58,8 +70,8 @@ func (ppp *PerformanceProfilePersister) GetPerformanceProfiles(_, search, order 
 			request_body, content_type, metadata, created_at,
 			updated_at, (?) as last_run, (?) as total_results`,
 			nilUUIDString,
-			ppp.DB.Table("meshery_results").Select("DATETIME(MAX(meshery_results.test_start_time))").Where("performance_profile = performance_profiles.id"),
-			ppp.DB.Table("meshery_results").Select("COUNT(meshery_results.name)").Where("performance_profile = performance_profiles.id"),
+			ppp.lastRunSubquery(),
+			ppp.totalResultsSubquery(),
 		).
 		Order(order)
 
@@ -148,8 +160,10 @@ func (ppp *PerformanceProfilePersister) GetPerformanceProfile(id core.Uuid) (*Pe
 			id, name, COALESCE(owner, ?) as owner, schedule, load_generators,
 			endpoints, service_mesh, concurrent_request, qps, duration,
 			request_headers, request_cookies, request_body, content_type,
-			metadata, last_run, total_results, created_at, updated_at`,
+			metadata, (?) as last_run, (?) as total_results, created_at, updated_at`,
 			nilUUIDString,
+			ppp.lastRunSubquery(),
+			ppp.totalResultsSubquery(),
 		).
 		Where("id = ?", id).
 		First(&performanceProfile).Error

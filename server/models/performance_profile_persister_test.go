@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/gofrs/uuid"
 	"github.com/meshery/meshkit/database"
@@ -113,6 +114,66 @@ func TestGetPerformanceProfileReadsMigratedColumns(t *testing.T) {
 	}
 	if got.Owner != owner {
 		t.Errorf("owner = %q, want %q; the owner column is not being selected", got.Owner, owner)
+	}
+}
+
+// TestGetPerformanceProfileAggregatesResults verifies that single-profile reads
+// compute total_results and last_run from meshery_results, matching the list query.
+func TestGetPerformanceProfileAggregatesResults(t *testing.T) {
+	db := newMigratedDB(t)
+	ppp := &PerformanceProfilePersister{DB: db}
+
+	owner := mustUUID(t)
+	profile := &PerformanceProfile{
+		ID:       mustUUID(t),
+		Name:     "istio-load",
+		Owner:    owner,
+		Duration: "30s",
+	}
+	if err := ppp.SavePerformanceProfile(profile.ID, profile); err != nil {
+		t.Fatalf("SavePerformanceProfile: %v", err)
+	}
+
+	// Before any results are saved, total_results should be 0 and last_run nil.
+	emptyGot, err := ppp.GetPerformanceProfile(profile.ID)
+	if err != nil {
+		t.Fatalf("GetPerformanceProfile (empty): %v", err)
+	}
+	if emptyGot.TotalResults != 0 {
+		t.Errorf("empty TotalResults = %d, want 0", emptyGot.TotalResults)
+	}
+	if emptyGot.LastRun.Valid {
+		t.Errorf("empty LastRun = %v, want invalid/null", emptyGot.LastRun)
+	}
+
+	older := time.Date(2026, 1, 10, 12, 0, 0, 0, time.UTC)
+	newer := time.Date(2026, 1, 11, 15, 30, 0, 0, time.UTC)
+	for i, ts := range []time.Time{older, newer} {
+		tStart := ts
+		res := &MesheryResult{
+			ID:                 mustUUID(t),
+			Name:               "run-" + string(rune('a'+i)),
+			TestID:             "test-1",
+			PerformanceProfile: &profile.ID,
+			TestStartTime:      &tStart,
+		}
+		if err := db.Omit("result").Create(res).Error; err != nil {
+			t.Fatalf("create result %d: %v", i, err)
+		}
+	}
+
+	got, err := ppp.GetPerformanceProfile(profile.ID)
+	if err != nil {
+		t.Fatalf("GetPerformanceProfile (with results): %v", err)
+	}
+	if got.TotalResults != 2 {
+		t.Errorf("TotalResults = %d, want 2", got.TotalResults)
+	}
+	if !got.LastRun.Valid {
+		t.Fatalf("LastRun is null/invalid, want %v", newer)
+	}
+	if !got.LastRun.Time.Equal(newer) {
+		t.Errorf("LastRun = %v, want %v", got.LastRun.Time, newer)
 	}
 }
 
