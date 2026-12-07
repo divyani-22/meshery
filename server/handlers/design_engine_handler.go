@@ -163,7 +163,7 @@ func (h *Handler) PatternFileHandler(
 		DryRun:                 isDryRun,
 		SkipCRDAndOperator:     skipCRDAndOperator,
 		UpgradeExistingRelease: upgradeExistingRelease,
-		SkipPrintLogs:          viper.GetBool("DEBUG"),
+		SkipPrintLogs:          shouldSkipPrintLogs(),
 		Registry:               h.registryManager,
 		EventBroadcaster:       h.config.EventBroadcaster,
 		Log:                    h.log,
@@ -361,8 +361,12 @@ func (sap *serviceActionProvider) Log(msg string) {
 		sap.log.Info(msg)
 	}
 }
+func shouldSkipPrintLogs() bool {
+	return !viper.GetBool("DEBUG")
+}
+
 func (sap *serviceActionProvider) Terminate(err error) {
-	if !sap.skipPrintLogs {
+	if !sap.skipPrintLogs && sap.log != nil {
 		sap.log.Error(err)
 	}
 	sap.err = err

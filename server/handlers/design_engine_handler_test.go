@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -24,6 +25,7 @@ import (
 	meshkube "github.com/meshery/meshkit/utils/kubernetes"
 	"github.com/meshery/schemas/models/v1beta2/component"
 	pattern "github.com/meshery/schemas/models/v1beta3/design"
+	"github.com/spf13/viper"
 	kubeerror "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -709,5 +711,55 @@ func TestPatternFileHandler_RejectsInvalidBoolQueryParams(t *testing.T) {
 				t.Errorf("error code = %q, want %q", resp.Code, ErrInvalidBoolQueryParamCode)
 			}
 		})
+	}
+}
+
+func TestShouldSkipPrintLogs_FollowsDebugFlag(t *testing.T) {
+	prev := viper.Get("DEBUG")
+	t.Cleanup(func() {
+		viper.Set("DEBUG", prev)
+	})
+
+	viper.Set("DEBUG", false)
+	if !shouldSkipPrintLogs() {
+		t.Fatal("expected shouldSkipPrintLogs() to return true when DEBUG is false")
+	}
+
+	// Verify Filler suppresses stdout output when shouldSkipPrintLogs() is true.
+	oldStdout := os.Stdout
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("failed to create pipe: %v", err)
+	}
+	os.Stdout = w
+
+	data := &stages.Data{
+		Pattern: &pattern.PatternFile{Name: "debug-log-test"},
+		Other:   map[string]interface{}{},
+	}
+	stages.Filler(shouldSkipPrintLogs())(data, nil, func(*stages.Data, error) {})
+
+	_ = w.Close()
+	os.Stdout = oldStdout
+	captured, err := io.ReadAll(r)
+	_ = r.Close()
+	if err != nil {
+		t.Fatalf("failed to read captured stdout: %v", err)
+	}
+	if len(captured) != 0 {
+		t.Fatalf("expected no stdout output when DEBUG=false, got %q", string(captured))
+	}
+
+	viper.Set("DEBUG", true)
+	if shouldSkipPrintLogs() {
+		t.Fatal("expected shouldSkipPrintLogs() to return false when DEBUG is true")
+	}
+
+	// Verify Terminate does not panic when log is nil and still records the error.
+	sap := &serviceActionProvider{skipPrintLogs: shouldSkipPrintLogs()}
+	wantErr := fmt.Errorf("deploy failed")
+	sap.Terminate(wantErr)
+	if sap.err != wantErr {
+		t.Fatalf("sap.err = %v, want %v", sap.err, wantErr)
 	}
 }
