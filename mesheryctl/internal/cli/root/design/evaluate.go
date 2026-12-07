@@ -25,6 +25,7 @@ import (
 	"strings"
 
 	"github.com/meshery/meshery/mesheryctl/internal/cli/pkg/api"
+	"github.com/meshery/meshery/mesheryctl/internal/cli/pkg/display"
 	mesheryctlflags "github.com/meshery/meshery/mesheryctl/internal/cli/pkg/flags"
 	"github.com/meshery/meshery/mesheryctl/internal/cli/root/config"
 	"github.com/meshery/meshery/mesheryctl/pkg/utils"
@@ -36,7 +37,6 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
-	"gopkg.in/yaml.v3"
 )
 
 type evaluateDesignFlag struct {
@@ -182,10 +182,10 @@ func saveEvaluatedDesign(design pattern.PatternFile, outputFile string, format s
 	switch format {
 	case "json":
 		content, err = encoding.Marshal(design)
-	case "yaml":
-		content, err = yaml.Marshal(design)
+	case "yaml", "":
+		content, err = display.MarshalYAML(design)
 	default:
-		content, err = yaml.Marshal(design)
+		content, err = display.MarshalYAML(design)
 	}
 	if err != nil {
 		return utils.ErrMarshal(err)

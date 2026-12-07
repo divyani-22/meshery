@@ -194,7 +194,7 @@ func (y *YAMLOutputFormatterSaver[T]) Save() error {
 	var err error
 
 	fmt.Println()
-	if output, err = marshalYAML(y.OutputFormatter.Data); err != nil {
+	if output, err = MarshalYAML(y.OutputFormatter.Data); err != nil {
 		return utils.ErrMarshal(errors.Wrap(err, "failed to format output in yaml"))
 	}
 
@@ -227,7 +227,7 @@ func (y *YAMLOutputFormatter[T]) Display() error {
 		y.Out = os.Stdout
 	}
 
-	output, err := marshalYAML(y.Data)
+	output, err := MarshalYAML(y.Data)
 	if err != nil {
 		return ErrEncodingData(err, "yaml")
 	}
@@ -239,7 +239,7 @@ func (y *YAMLOutputFormatter[T]) Display() error {
 	return nil
 }
 
-// marshalYAML renders data as YAML from its JSON representation.
+// MarshalYAML renders data as YAML from its JSON representation.
 //
 // Schema types such as component and model metadata keep unknown keys in an
 // AdditionalProperties map tagged `json:"-" yaml:"-"` and write them back
@@ -248,7 +248,7 @@ func (y *YAMLOutputFormatter[T]) Display() error {
 // Going through JSON keeps both formats identical.
 //
 // Keys come out sorted, and fields follow their json tags and omission rules.
-func marshalYAML(data any) ([]byte, error) {
+func MarshalYAML(data any) ([]byte, error) {
 	var buf bytes.Buffer
 	encoder := json.NewEncoder(&buf)
 	encoder.SetEscapeHTML(false)
