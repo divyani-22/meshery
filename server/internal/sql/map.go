@@ -72,6 +72,8 @@ func (m *Map) UnmarshalJSON(b []byte) error {
 
 // UnmarshalText will unmarshall text value into
 // the map representation of this value.
-func (m Map) UnmarshalText(text []byte) error {
-	return json.Unmarshal(text, &m)
+// It needs a pointer receiver: with a value receiver the decoded keys
+// would land in a copy and be lost whenever the caller's map is nil.
+func (m *Map) UnmarshalText(text []byte) error {
+	return m.UnmarshalJSON(text)
 }
