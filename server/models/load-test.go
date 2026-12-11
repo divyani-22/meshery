@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
+	"fortio.org/fortio/fgrpc"
 	"fortio.org/fortio/fhttp"
 	"fortio.org/fortio/periodic"
 	"github.com/meshery/meshkit/logger"
@@ -118,6 +120,26 @@ type MesheryResult struct {
 	Owner     string `json:"owner,omitempty"`
 }
 
+// isGRPCRunType reports whether runType is one fortio's gRPC runner sets:
+// "GRPC Ping ...", "GRPC Health for '<service>' ..." or
+// "Custom GRPC Method ...".
+func isGRPCRunType(runType string) bool {
+	return strings.HasPrefix(runType, "GRPC ") || strings.HasPrefix(runType, "Custom GRPC ")
+}
+
+// decodeRunnerResults round-trips a stored result map through JSON into a
+// typed fortio runner result.
+func decodeRunnerResults(result map[string]interface{}, into periodic.HasRunnerResult) error {
+	resJ, err := json.Marshal(result)
+	if err != nil {
+		return ErrMarshal(err, "Perf Results")
+	}
+	if err := json.Unmarshal(resJ, into); err != nil {
+		return ErrUnmarshal(err, "Perf Results")
+	}
+	return nil
+}
+
 // ConvertToSpec - converts meshery result to SMP
 func (m *MesheryResult) ConvertToSpec(log logger.Handler) (*PerformanceSpec, error) {
 	b := &PerformanceSpec{
@@ -136,19 +158,24 @@ func (m *MesheryResult) ConvertToSpec(log logger.Handler) (*PerformanceSpec, err
 	m.Result["RetCodes"] = retcodes
 	// loadGenerator := m.Result["load-generator"].(string)
 	log.Debug(fmt.Sprintf("result to be converted: %+v", m))
-	if m.Result["RunType"].(string) == "HTTP" {
+	runType, _ := m.Result["RunType"].(string)
+	switch {
+	case runType == "HTTP":
 		httpResults := &fhttp.HTTPRunnerResults{}
-		resJ, err := json.Marshal(m.Result)
-		if err != nil {
-			return nil, ErrMarshal(err, "Perf Results")
+		if err := decodeRunnerResults(m.Result, httpResults); err != nil {
+			return nil, err
 		}
-		err = json.Unmarshal(resJ, httpResults)
-		if err != nil {
-			return nil, ErrUnmarshal(err, "Perf Results")
-		}
-
 		results = httpResults
 		log.Debug(fmt.Sprintf("httpresults: %+v", httpResults))
+	case isGRPCRunType(runType):
+		grpcResults := &fgrpc.GRPCRunnerResults{}
+		if err := decodeRunnerResults(m.Result, grpcResults); err != nil {
+			return nil, err
+		}
+		results = grpcResults
+		log.Debug(fmt.Sprintf("grpcresults: %+v", grpcResults))
+	default:
+		return nil, ErrUnmarshal(fmt.Errorf("unsupported load test RunType %q", runType), "Perf Results")
 	}
 
 	result := results.Result()
