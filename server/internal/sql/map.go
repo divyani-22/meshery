@@ -20,10 +20,14 @@ func (m Map) Interface() interface{} {
 
 // Scan implements the sql.Scanner interface.
 // It allows to read the map from the database value.
+// A SQL NULL (nil src) scans as a nil Map rather than an error.
 func (m *Map) Scan(src interface{}) error {
 	var b []byte
 
 	switch t := src.(type) {
+	case nil:
+		*m = nil
+		return nil
 	case []byte:
 		b = t
 	case string:
